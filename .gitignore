@@ -24,6 +24,8 @@ __pycache__/
 
 # Deb build staging only; keep dist/*.deb artifacts
 dist/.deb-stage/
+# Generated USB layouts (rebuild with packaging/prepare-usb-kit.sh)
+dist/usb-kit/
 
 # Personal / sample spreadsheets — keep on disk for local tests, never publish
 SOURCE/

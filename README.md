@@ -34,10 +34,13 @@ python3 gui.py
 
 ### Флешка (закрытый контур)
 
-Оба способа на одну флешку:
+Оба способа на одну флешку (или в локальную папку `dist/usb-kit` для проверки):
 
 ```bash
+./packaging/build-deb.sh
 ./packaging/prepare-usb-kit.sh /media/$USER/USB
+# локально без флешки:
+./packaging/prepare-usb-kit.sh ./dist/usb-kit
 ```
 
 См. [docs/INSTALL-USB.md](docs/INSTALL-USB.md).
