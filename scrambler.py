@@ -456,8 +456,13 @@ def read_file(path: Path, issues: list):
 # ---------- processing ----------
 
 def prepare(raw: dict, flags: dict):
-    """Fix mistakes that span several columns. Returns (raw, {field: note})."""
-    raw, notes = dict(raw), {}
+    """Fix mistakes that span several columns.
+
+    Returns (raw, notes, origins). origins maps a field to the user-facing "before"
+    text when the value was moved from another cell (so an empty target cell does
+    not show up as «Было: (пусто)» after a split).
+    """
+    raw, notes, origins = dict(raw), {}, {}
     get = lambda k: clean(raw.get(k))  # noqa: E731
 
     if "@" in get("snils") and len(re.sub(r"\D", "", get("email"))) >= 9:
@@ -466,9 +471,16 @@ def prepare(raw: dict, flags: dict):
 
     parts = get("surname").split(" ")
     if 2 <= len(parts) <= 3 and not get("name") and not get("patronymic"):
-        raw.update(surname=parts[0], name=parts[1], patronymic=parts[2] if len(parts) == 3 else "")
-        for k in ("surname", "name", "patronymic"):
-            notes[k] = "ФИО было записано в одну ячейку — разделено"
+        combined = get("surname")
+        raw["surname"], raw["name"] = parts[0], parts[1]
+        raw["patronymic"] = parts[2] if len(parts) == 3 else ""
+        note = "ФИО было записано в одну ячейку — разделено"
+        # Only annotate fields that actually received a value from the combined cell.
+        notes["surname"] = notes["name"] = note
+        origins["name"] = combined
+        if len(parts) == 3:
+            notes["patronymic"] = note
+            origins["patronymic"] = combined
 
     name, patronymic = to_cyrillic_words(get("name")), to_cyrillic_words(get("patronymic"))
     if looks_like_patronymic(name) and patronymic and not looks_like_patronymic(patronymic):
@@ -485,7 +497,7 @@ def prepare(raw: dict, flags: dict):
         if m:
             raw["diploma_series"], raw["diploma_number"] = m.group(1) or "", m.group(2)
             notes["diploma_series"] = notes["diploma_number"] = "Серия и номер диплома были в одной ячейке"
-    return raw, notes
+    return raw, notes, origins
 
 
 def set_mark(marks: dict, key: str, level: str):
@@ -496,14 +508,15 @@ def set_mark(marks: dict, key: str, level: str):
 def process_row(raw: dict, src: tuple, flags: dict, issues: list):
     values, marks = {}, {}
     original = raw
-    raw, notes = prepare(raw, flags)
+    raw, notes, origins = prepare(raw, flags)
     row_issues = []
     for key in FIELDS:
         value, problem, note = FIXERS[key](raw.get(key), values, raw.get(key))
         if not value and key in REQUIRED:
             problem = "Не заполнено"
         values[key] = value
-        before = raw_text(original.get(key))
+        # Prefer the cell the value was taken from (e.g. combined FIO) over an empty target.
+        before = origins[key] if key in origins else raw_text(original.get(key))
         if problem and not isinstance(problem, Suspicion):
             marks[key] = CHECK
             row_issues.append((CHECK, key, before, value, problem))

@@ -11,14 +11,14 @@
 
 ```bash
 ./packaging/build-deb.sh
-# результат: dist/table-scrambler_1.0.0_all.deb
+# результат: dist/table-scrambler_1.0.1_all.deb
 ```
 
 2. Или скопировать на флешку готовый комплект:
 
 ```bash
 ./packaging/prepare-usb-kit.sh /Volumes/USB
-# на флешке: one-click/table-scrambler_1.0.0_all.deb
+# на флешке: one-click/table-scrambler_1.0.1_all.deb
 ```
 
 ## Установка на Astra (есть интернет / apt)
@@ -33,7 +33,7 @@
 
 ```bash
 sudo apt update
-sudo apt install -y ./table-scrambler_1.0.0_all.deb
+sudo apt install -y ./table-scrambler_1.0.1_all.deb
 ```
 
 `apt install ./файл.deb` лучше, чем голый `dpkg -i`: apt сам доставит зависимости.
@@ -67,7 +67,7 @@ apt-cache depends python3-openpyxl python3-pyqt5
 
 ```text
 one-click/
-  table-scrambler_1.0.0_all.deb
+  table-scrambler_1.0.1_all.deb
   deps/*.deb          # openpyxl, pyqt5 и их зависимости
   install-offline.sh  # лежит в комплекте флешки
 ```
