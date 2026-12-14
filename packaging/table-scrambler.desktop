@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Объединение заявок
+Name[en]=Table Scrambler
+Comment=Сборка заявок на обучение из нескольких Excel-файлов в одну таблицу
+Exec=table-scrambler %F
+Icon=x-office-spreadsheet
+Terminal=false
+Categories=Office;Spreadsheet;
+MimeType=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;
+Keywords=excel;xlsx;заявка;обучение;

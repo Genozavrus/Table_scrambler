@@ -1,0 +1,12 @@
+Package: table-scrambler
+Version: 1.0.0
+Section: office
+Priority: optional
+Architecture: all
+Depends: python3 (>= 3.7), python3-openpyxl, python3-pyqt5
+Maintainer: Genozavrus <noreply@local>
+Homepage: https://github.com/Genozavrus/Table_scrambler
+Description: Merge branch training-request Excel files into one workbook
+ Table Scrambler consolidates several .xlsx training request forms into one
+ file, auto-formats common human errors, highlights unfixable cells, and
+ writes a merge log. GUI for Astra Linux Fly (PyQt5); CLI also available.

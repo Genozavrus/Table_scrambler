@@ -1,0 +1,31 @@
+# Local Python environment (platform-specific; recreate from requirements)
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.Python
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Excel lock files and local scratch outputs
+~$*
+/tmp/
+*.log
+
+# Keep sample inputs; ignore accidental local result dumps in the project root
+/РЕЗУЛЬТАТ.xlsx
+/Итог.xlsx
+/Консолидированная заявка *.xlsx
+
+# Deb build staging only; keep dist/*.deb artifacts
+dist/.deb-stage/
+
+# Personal / sample spreadsheets — keep on disk for local tests, never publish
+SOURCE/
+test_data/
+Тест_02/

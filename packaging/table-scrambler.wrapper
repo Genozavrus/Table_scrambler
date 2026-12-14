@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# System entry point installed by the .deb package.
+set -euo pipefail
+exec python3 /opt/table-scrambler/gui.py "$@"
