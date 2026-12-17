@@ -3,9 +3,13 @@
 
 block_cipher = None
 
+import os
+
+_ROOT = os.path.abspath(os.path.join(SPECPATH, '..', '..'))
+
 a = Analysis(
-    ['gui.py'],
-    pathex=[],
+    [os.path.join(_ROOT, 'gui.py')],
+    pathex=[_ROOT],
     binaries=[],
     datas=[],
     hiddenimports=['openpyxl', 'regions', 'scrambler', 'PyQt5', 'PyQt5.sip'],

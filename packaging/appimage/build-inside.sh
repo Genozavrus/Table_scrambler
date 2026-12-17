@@ -41,7 +41,6 @@ pip install -q "openpyxl==3.1.5" "PyQt5==5.15.11" "pyinstaller==6.11.1"
 
 # Build onedir bundle next to sources so hiddenimports resolve.
 pyinstaller --noconfirm --clean \
-  --paths "${ROOT}" \
   --distpath "${WORKDIR}/pyi-dist" \
   --workpath "${WORKDIR}/pyi-work" \
   "${ROOT}/packaging/appimage/table-scrambler.spec"
