@@ -26,6 +26,8 @@ __pycache__/
 dist/.deb-stage/
 # Generated USB layouts (rebuild with packaging/prepare-usb-kit.sh)
 dist/usb-kit/
+# AppImage build tree (keep dist/*.AppImage)
+packaging/appimage/_build/
 
 # Personal / sample spreadsheets — keep on disk for local tests, never publish
 SOURCE/
