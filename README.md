@@ -12,12 +12,12 @@
 git clone https://github.com/Genozavrus/Table_scrambler.git
 cd Table_scrambler
 sudo apt update
-sudo apt install -y ./dist/table-scrambler_1.0.1_all.deb
+sudo apt install -y ./dist/table-scrambler_1.0.2_all.deb
 table-scrambler
 ```
 
 Репозиторий приватный: на целевой машине нужен доступ (SSH-ключ или `gh auth login` / HTTPS-токен).
-Если клона нет — скопируйте только `dist/table-scrambler_1.0.1_all.deb` и установите его так же через `apt install ./…`.
+Если клона нет — скопируйте только `dist/table-scrambler_1.0.2_all.deb` и установите его так же через `apt install ./…`.
 После установки: меню **«Объединение заявок»** или команда `table-scrambler`.
 
 Подробности: [docs/INSTALL-DEB.md](docs/INSTALL-DEB.md).
@@ -55,7 +55,7 @@ python3 scrambler.py /путь/к/заявкам -o результат.xlsx
 
 ```bash
 ./packaging/build-deb.sh
-# → dist/table-scrambler_1.0.1_all.deb
+# → dist/table-scrambler_1.0.2_all.deb
 ```
 
 ## Состав

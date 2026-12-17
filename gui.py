@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import sys
 import tempfile
 import time
+import traceback
 from collections import Counter
 from pathlib import Path
 
@@ -32,6 +34,71 @@ BACKGROUND = {level: QColor("#" + fill.fgColor.rgb[-6:]) for level, fill in core
 FOREGROUND = {level: QColor("#" + color) for level, color in core.FONT_COLOR.items()}
 NO_NOTE = "Выберите цветную ячейку или ячейку с красным уголком, чтобы увидеть, что исправлено " \
           "или почему значение нужно проверить."
+
+# Persistent logs survive both «Проверить» and crashes; merge report next to .xlsx is optional.
+APP_LOG = logging.getLogger("table_scrambler")
+LOG_DIR = None  # type: Path
+ERROR_LOG = None  # type: Path
+LAST_RUN_LOG = None  # type: Path
+
+
+def _pick_log_dir():
+    """Prefer XDG data dir; fall back to /tmp if home is not writable."""
+    candidates = []
+    xdg = os.environ.get("XDG_DATA_HOME")
+    if xdg:
+        candidates.append(Path(xdg) / "table-scrambler")
+    candidates.append(Path.home() / ".local" / "share" / "table-scrambler")
+    candidates.append(Path(tempfile.gettempdir()) / "table-scrambler-logs")
+    for path in candidates:
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            probe = path / ".write-test"
+            probe.write_text("ok", encoding="utf-8")
+            probe.unlink()
+            return path
+        except OSError:
+            continue
+    return candidates[-1]
+
+
+def setup_logging():
+    """Append GUI/runtime errors to errors.log under the chosen log directory."""
+    global LOG_DIR, ERROR_LOG, LAST_RUN_LOG
+    LOG_DIR = _pick_log_dir()
+    ERROR_LOG = LOG_DIR / "errors.log"
+    LAST_RUN_LOG = LOG_DIR / "last-run.log"
+    if APP_LOG.handlers:
+        return
+    APP_LOG.setLevel(logging.DEBUG)
+    APP_LOG.propagate = False
+    fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S")
+    try:
+        fh = logging.FileHandler(str(ERROR_LOG), encoding="utf-8")
+        fh.setFormatter(fmt)
+        APP_LOG.addHandler(fh)
+    except OSError:
+        pass
+    sh = logging.StreamHandler(sys.stderr)
+    sh.setLevel(logging.WARNING)
+    sh.setFormatter(fmt)
+    APP_LOG.addHandler(sh)
+
+
+def log_exception(where, exc=None):
+    if exc is None:
+        APP_LOG.error("%s\n%s", where, traceback.format_exc())
+    else:
+        APP_LOG.error("%s: %s\n%s", where, exc, traceback.format_exc())
+
+
+def install_excepthooks():
+    """Write uncaught exceptions to errors.log (many UI failures never reach the merge log)."""
+    def hook(etype, value, tb):
+        APP_LOG.error("Unhandled exception\n%s", "".join(traceback.format_exception(etype, value, tb)))
+        sys.__excepthook__(etype, value, tb)
+
+    sys.excepthook = hook
 
 
 class NoteDelegate(QStyledItemDelegate):
@@ -66,23 +133,20 @@ class MergeWorker(QThread):
                 core.write_result(groups, issues, self.out_path)
             self.done.emit({"groups": groups, "issues": issues, "log": self.make_log(groups, issues)})
         except PermissionError as e:
+            log_exception("Permission error while writing result", e)
             self.failed.emit("Не удалось записать файл %s: он открыт в другой программе или нет прав на запись. "
-                             "Закройте файл и повторите." % (e.filename or ""))
+                             "Закройте файл и повторите.\n\nЛог ошибки: %s" % (e.filename or "", ERROR_LOG))
         except Exception as e:  # show any parser error to the user instead of crashing the window
-            self.failed.emit("Не удалось обработать заявки: %s" % e)
+            log_exception("Merge/check failed", e)
+            self.failed.emit("Не удалось обработать заявки: %s\n\nЛог ошибки: %s" % (e, ERROR_LOG))
 
     def make_log(self, groups, issues):
-        path = self.log_path
-        if path is None:
-            fd, name = tempfile.mkstemp(suffix=".log")
-            os.close(fd)
-            path = Path(name)
-        try:
-            core.write_log(path, self.files, groups, issues)
-            return path.read_text(encoding="utf-8")
-        finally:
-            if self.log_path is None:
-                path.unlink()
+        """Always keep last-run.log; also write next to the .xlsx when the user asked for it."""
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        core.write_log(LAST_RUN_LOG, self.files, groups, issues)
+        if self.log_path is not None:
+            core.write_log(self.log_path, self.files, groups, issues)
+        return LAST_RUN_LOG.read_text(encoding="utf-8")
 
 
 def table(headers):
@@ -141,8 +205,8 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
         self.show_stats()
-        self.statusBar().showMessage("Добавьте заявки филиалов: перетащите файлы .xlsx в окно "
-                                     "или нажмите «Добавить файлы»")
+        self.statusBar().showMessage(
+            "Добавьте заявки филиалов. Лог ошибок: %s" % ERROR_LOG)
 
     # ---------- layout ----------
 
@@ -275,11 +339,16 @@ class MainWindow(QMainWindow):
         self.log_view.setReadOnly(True)
         self.log_view.setLineWrapMode(QPlainTextEdit.NoWrap)
         self.log_view.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
-        self.log_view.setPlaceholderText("Здесь появится лог после нажатия «Проверить» или «Объединить»")
+        self.log_view.setPlaceholderText(
+            "Здесь появится лог после «Проверить» или «Объединить». "
+            "Ошибки работы программы пишутся в %s" % ERROR_LOG)
         lay.addWidget(self.log_view, 1)
         row = QHBoxLayout()
         button("Сохранить лог", self.save_log_as, row)
         button("Копировать", lambda: QApplication.clipboard().setText(self.log_view.toPlainText()), row)
+        button("Открыть лог ошибок", lambda: open_path(ERROR_LOG if ERROR_LOG.is_file() else LOG_DIR), row)
+        button("Открыть последний прогон",
+               lambda: open_path(LAST_RUN_LOG if LAST_RUN_LOG.is_file() else LOG_DIR), row)
         row.addStretch()
         lay.addLayout(row)
         return page
@@ -375,7 +444,13 @@ class MainWindow(QMainWindow):
     def on_failed(self, message):
         self.set_busy(False)
         self.progress.setValue(0)
-        self.statusBar().showMessage("Обработка прервана")
+        self.statusBar().showMessage("Обработка прервана. Лог: %s" % ERROR_LOG)
+        # Keep the failure visible on the log tab, not only in the dialog.
+        stamp = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        block = "%s ERROR\n%s\n---\nПодробности с traceback: %s\n" % (stamp, message, ERROR_LOG)
+        prev = self.log_view.toPlainText().strip()
+        self.log_view.setPlainText((prev + "\n\n" + block).strip() if prev else block)
+        self.tabs.setCurrentIndex(2)
         QMessageBox.critical(self, "Ошибка", message)
 
     def on_done(self, result, files, out, log, seconds):
@@ -405,9 +480,12 @@ class MainWindow(QMainWindow):
         self.open_btn.setEnabled(out is not None)
         self.folder_btn.setEnabled(out is not None)
         if out is None:
-            message = "Проверка завершена, файл не сохранялся"
+            message = "Проверка завершена, файл не сохранялся; лог прогона: %s" % LAST_RUN_LOG
         else:
-            message = "Готово: %s сохранён" % out.name + (", лог: %s" % log.name if log else "")
+            message = "Готово: %s сохранён" % out.name
+            if log:
+                message += ", лог: %s" % log.name
+            message += "; копия прогона: %s" % LAST_RUN_LOG
             if self.open_after.isChecked():
                 open_path(out)
         self.statusBar().showMessage("%s. Время обработки %.1f с" % (message, seconds))
@@ -528,13 +606,18 @@ class MainWindow(QMainWindow):
 
 
 def main():
+    setup_logging()
+    install_excepthooks()
+    APP_LOG.info("GUI started")
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
     app = QApplication(sys.argv)
     app.setApplicationName("Table scrambler")
     win = MainWindow()
     win.add_paths(sys.argv[1:])
     win.show()
-    return app.exec_()
+    code = app.exec_()
+    APP_LOG.info("GUI finished with code %s", code)
+    return code
 
 
 if __name__ == "__main__":
