@@ -45,6 +45,15 @@ python3 gui.py
 
 См. [docs/INSTALL-USB.md](docs/INSTALL-USB.md).
 
+## Тестовые заявки
+
+Папка [`Tables_test/`](Tables_test/) — 5 синтетических Excel-заявок для проверки (не реальные ПДн).
+
+```bash
+python3 scrambler.py Tables_test -o /tmp/test-result.xlsx
+# или откройте table-scrambler и добавьте папку Tables_test
+```
+
 ## CLI без окна
 
 ```bash
