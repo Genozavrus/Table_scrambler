@@ -28,6 +28,7 @@ dist/.deb-stage/
 dist/usb-kit/
 # AppImage build tree (keep dist/*.AppImage)
 packaging/appimage/_build/
+packaging/macos/_build/
 
 # Personal / sample spreadsheets — keep on disk for local tests, never publish
 SOURCE/

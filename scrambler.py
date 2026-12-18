@@ -16,7 +16,7 @@ from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from regions import REGIONS
+from regions import REGION_BY_CODE, REGIONS
 
 COLUMNS = [
     ("num", "№", 3.66),
@@ -82,6 +82,8 @@ EMAIL_RE = re.compile(r"^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$")
 EMAIL_TOKEN_RE = re.compile(r"(?<![^\s<>(),;:\"'])[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}(?![^\s<>(),;:\"'])")
 KNOWN_DOMAINS = ("kadastr.ru", "mail.ru", "yandex.ru", "gmail.com", "bk.ru", "list.ru",
                  "inbox.ru", "rambler.ru")
+# Regional mailboxes: <region code>.kadastr.ru, e.g. 78.kadastr.ru.
+REGIONAL_DOMAIN_RE = re.compile(r"^(0[1-9]|[1-9]\d)\.(.+)$")
 NAME_RE = re.compile(r"^[А-ЯЁ][а-яё]*(-[А-ЯЁ][а-яё]*)*$")
 CYR_WORD_RE = re.compile(r"^[А-ЯЁа-яё]+(-[А-ЯЁа-яё]+)*$")
 MONTHS = {"янв": 1, "фев": 2, "мар": 3, "апр": 4, "мая": 5, "май": 5, "июн": 6,
@@ -296,7 +298,7 @@ def fix_snils(value, row, raw):
         return text, "СНИЛС должен содержать 11 цифр", None
     result = "%s-%s-%s %s" % (digits[:3], digits[3:6], digits[6:9], digits[9:])
     if not snils_checksum_ok(digits):
-        return result, Suspicion("Неверная контрольная сумма СНИЛС"), None
+        return result, "Неверная контрольная сумма СНИЛС", None
     return result, None, note
 
 
@@ -332,7 +334,13 @@ def fix_email(value, row, raw):
     if len(tokens) != 1:
         return original, "Некорректный адрес электронной почты", None
     local, domain = tokens[0].strip(".").split("@")
-    if domain not in KNOWN_DOMAINS:
+    regional = REGIONAL_DOMAIN_RE.match(domain)
+    if (regional and regional.group(1) in REGION_BY_CODE
+            and difflib.get_close_matches(regional.group(2), ["kadastr.ru"], n=1, cutoff=0.8)):
+        if regional.group(2) != "kadastr.ru":
+            notes.append("исправлена опечатка в домене")
+        domain = regional.group(1) + ".kadastr.ru"
+    elif domain not in KNOWN_DOMAINS:
         best = difflib.get_close_matches(domain, KNOWN_DOMAINS, n=1, cutoff=0.8)
         if best:
             domain = best[0]
@@ -500,6 +508,17 @@ def prepare(raw: dict, flags: dict):
     return raw, notes, origins
 
 
+def region_from_email(email: str):
+    """Return the canonical region name if email uses a <code >.kadastr.ru subdomain."""
+    if "@" not in email:
+        return None
+    domain = email.rsplit("@", 1)[1].lower()
+    m = REGIONAL_DOMAIN_RE.match(domain)
+    if m and m.group(2) == "kadastr.ru":
+        return REGION_BY_CODE.get(m.group(1))
+    return None
+
+
 def set_mark(marks: dict, key: str, level: str):
     if MARK_PRIORITY[level] > MARK_PRIORITY.get(marks.get(key), -1):
         marks[key] = level
@@ -528,6 +547,31 @@ def process_row(raw: dict, src: tuple, flags: dict, issues: list):
         if problem:
             set_mark(marks, key, WARN)
             row_issues.append((WARN, key, before, value, problem))
+
+    # Cross-check or fill branch region using the regional email subdomain (e.g. 44.kadastr.ru).
+    email_region = region_from_email(values.get("email", ""))
+    if email_region:
+        branch_before = origins["branch"] if "branch" in origins else raw_text(original.get("branch"))
+        branch_val = values.get("branch", "")
+        if not branch_val:
+            values["branch"] = BRANCH_PREFIX + email_region
+            marks["branch"] = FIX
+            row_issues = [item for item in row_issues if item[1] != "branch"]
+            row_issues.append((FIX, "branch", branch_before, values["branch"],
+                               "Филиал определён по домену почты"))
+        elif marks.get("branch") == CHECK:
+            values["branch"] = BRANCH_PREFIX + email_region
+            marks["branch"] = FIX
+            row_issues = [item for item in row_issues if item[1] != "branch"]
+            row_issues.append((FIX, "branch", branch_before, values["branch"],
+                               "Регион филиала определён по домену почты"))
+        elif branch_val.startswith(BRANCH_PREFIX):
+            branch_region = branch_val[len(BRANCH_PREFIX):]
+            if branch_region != email_region:
+                set_mark(marks, "branch", WARN)
+                row_issues.append((WARN, "branch", branch_before, branch_val,
+                                   f"Регион филиала не совпадает с кодом в почте ({email_region})"))
+
     fio = " ".join(values[k] for k in ("surname", "name", "patronymic") if values[k])
     for level, key, before, value, message in row_issues:
         issues.append((level, src[0], src[1], src[2], fio, TITLES[key], before, value, message))
