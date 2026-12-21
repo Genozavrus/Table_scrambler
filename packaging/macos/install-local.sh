@@ -10,6 +10,7 @@ APP_DEST="${HOME}/Applications/TableScrambler.app"
 rm -rf "${BUILD}"
 mkdir -p "${BUILD}"
 cp "${SRC}/gui.py" "${SRC}/scrambler.py" "${SRC}/regions.py" "${BUILD}/"
+cp -R "${SRC}/profiles" "${BUILD}/"
 
 python3 -m venv "${BUILD}/venv"
 # shellcheck disable=SC1091
@@ -26,7 +27,7 @@ a = Analysis(
     pathex=[_ROOT],
     binaries=[],
     datas=[],
-    hiddenimports=['openpyxl', 'regions', 'scrambler', 'PyQt5', 'PyQt5.sip'],
+    hiddenimports=['openpyxl', 'regions', 'profiles.training_request', 'scrambler', 'PyQt5', 'PyQt5.sip'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
